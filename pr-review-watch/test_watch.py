@@ -224,6 +224,50 @@ class WatchTest(unittest.TestCase):
                 register.main()
         self.assertEqual(self.path.read_text(encoding="utf-8"), before)
 
+    def fake_pages(self, page_count, next_on_last):
+        """ページング取得の偽物。page_count ページ分を返す。"""
+        import io
+        from unittest.mock import patch
+
+        calls = []
+
+        class FakeResponse(io.BytesIO):
+            def __init__(self, body, link):
+                super().__init__(body)
+                self.headers = {"Link": link} if link else {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        def fake_urlopen(request, timeout=None):
+            calls.append(request.full_url)
+            page = len(calls)
+            has_next = page < page_count or (next_on_last
+                                             and page == page_count)
+            link = (f'<https://example.invalid/page{page + 1}>; rel="next"'
+                    if has_next else "")
+            body = json.dumps([review(page)]).encode("utf-8")
+            return FakeResponse(body, link)
+
+        return patch.object(watch.urllib.request, "urlopen", fake_urlopen), calls
+
+    def test_pagination_within_limit_returns_all(self):
+        patcher, calls = self.fake_pages(watch.MAX_PAGES, next_on_last=False)
+        with patcher:
+            reviews = watch.fetch_reviews("owner/repo", 1)
+        self.assertEqual(len(reviews), watch.MAX_PAGES)
+        self.assertEqual(len(calls), watch.MAX_PAGES)
+
+    def test_pagination_over_limit_raises(self):
+        patcher, calls = self.fake_pages(watch.MAX_PAGES, next_on_last=True)
+        with patcher:
+            with self.assertRaises(RuntimeError):
+                watch.fetch_reviews("owner/repo", 1)
+        self.assertEqual(len(calls), watch.MAX_PAGES)
+
     def test_disappeared_review_is_silent(self):
         baseline = watch.normalize([review(10)], "self-account")
         self.write_registry([entry(baseline=baseline)])

@@ -123,6 +123,13 @@ def fetch_reviews(repo, pr):
         for part in link.split(","):
             if 'rel="next"' in part:
                 url = part[part.index("<") + 1:part.index(">")]
+    if url is not None:
+        # 上限まで取得しても次ページが残る場合は不完全な一覧であり、
+        # 成功として返すと基準が未取得分を含まない状態で更新されて
+        # 更新を検知できなくなる。取得失敗として例外にし、
+        # 基準を更新せず次回再試行へ流す。
+        raise RuntimeError(
+            f"reviews pagination exceeded {MAX_PAGES} pages")
     return reviews
 
 
