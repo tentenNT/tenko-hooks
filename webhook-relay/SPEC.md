@@ -83,7 +83,7 @@ GitHub WebhookをCloudflare Workerで受け、イベントを保存し、ロー�
 - 登録簿（対象PR1件と届け先チャット）で絞り込み、対象PRの
   レビュー更新・マージのときだけ起こす。自分のレビューは除外する。
   Actions完了は対象リポジトリ全体で拾うが、起こすのは結論が
-  `failure`、`timed_out`、`action_required` のときだけとし、成功は
+  `failure`、`timed_out`、`action_required`、`startup_failure` のときだけとし、成功は
   pushのたびに起きるため黙って流す。
 - 読み取りに失敗した場合は黙って次回再試行し、連番を進めない
   （取りこぼしではなく遅れにする）。失敗とは、非200応答、
