@@ -118,6 +118,14 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("混入0件", out)
 
+    def test_broken_symlink_target_exits_three(self):
+        broken = self.dir / "broken.md"
+        broken.symlink_to(self.dir / "missing.md")
+        code, out, err = self.run_main(
+            ["--words", str(self.words), str(broken)])
+        self.assertEqual(code, 3)
+        self.assertIn("検査不完全", out)
+
     def test_no_target_exits_two(self):
         code, _, _ = self.run_main(["--words", str(self.words)])
         self.assertEqual(code, 2)

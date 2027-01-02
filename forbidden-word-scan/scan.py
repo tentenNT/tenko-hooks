@@ -149,7 +149,7 @@ def main(argv=None):
     if args.stdin:
         hits.extend(scan_text(sys.stdin.read(), entries, args.source_name))
     for target in args.paths:
-        if not Path(target).exists():
+        if not Path(target).exists() and not Path(target).is_symlink():
             print(f"対象がありません: {target}", file=sys.stderr)
             return 2
         found = scan_path(target, entries)
