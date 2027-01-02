@@ -45,7 +45,8 @@ def is_target(event, watch, self_login):
         # 失敗・時間切れ・要対応のときだけ（SPEC.md）。成功は
         # pushのたびに起きるため黙って流す。
         return event.get("conclusion") in (
-            "failure", "timed_out", "action_required")
+            "failure", "timed_out", "action_required",
+            "startup_failure")
     if event["pr_number"] != watch["pr"]:
         return False
     if (event["event_type"] == "pull_request_review"
