@@ -41,9 +41,11 @@ def is_target(event, watch, self_login):
     if event["repo"] != watch["repo"]:
         return False
     if event["event_type"] == "workflow_run":
-        # Actions完了は対象リポジトリ全体で拾う（SPEC.md）。
-        # 対象PRに紐付かない実行も含む。
-        return True
+        # Actions完了は対象リポジトリ全体で拾うが、起こすのは
+        # 失敗・時間切れ・要対応のときだけ（SPEC.md）。成功は
+        # pushのたびに起きるため黙って流す。
+        return event.get("conclusion") in (
+            "failure", "timed_out", "action_required")
     if event["pr_number"] != watch["pr"]:
         return False
     if (event["event_type"] == "pull_request_review"
