@@ -30,3 +30,14 @@ Actions完了を検知する仕組み。仕様は [`SPEC.md`](SPEC.md)。
 
 `cursor.json` は判定本体が管理する。初回は最新連番だけを記録して
 起こさない。
+
+呼び出し側は `hook/hooks/tenko-webhook-relay.sh` である。判定本体
+`poll.py` の場所は次の順で決まる。
+
+1. 環境変数 `WEBHOOK_RELAY_SCRIPT` があればそのパス
+2. 呼び出し側から見た相対配置（`hook/hooks/` の隣の `hook/poll.py`）
+3. 通常のclone配置 `~/workspace/github/tenko-hooks/webhook-relay/hook/poll.py`
+
+フック実行では `BASH_SOURCE` が未設定の場合があり、その場合は2を
+試みず3へ倒れる。したがって実運用では、リポジトリを3の配置へ
+cloneしておくか、`WEBHOOK_RELAY_SCRIPT` で明示する。

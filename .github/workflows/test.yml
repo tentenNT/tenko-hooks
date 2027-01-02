@@ -26,3 +26,4 @@ jobs:
           python3 -m unittest discover -s second-opinion -v
           python3 -m unittest discover -s webhook-relay/hook -v
           node --test webhook-relay/worker/test/index.test.js
+          bash webhook-relay/hook/hooks/test_tenko_webhook_relay.sh

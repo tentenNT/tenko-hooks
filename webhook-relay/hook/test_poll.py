@@ -110,6 +110,19 @@ class PollTest(unittest.TestCase):
             hits, _ = poll.poll(self.dir, opener_for(data))
             self.assertEqual(bool(hits), wakes, conclusion)
 
+    def test_fetch_events_user_agent(self):
+        seen = {}
+
+        def opener(request, timeout):
+            seen["url"] = request.full_url
+            seen["ua"] = request.get_header("User-agent")
+            return FakeResponse(b'{"events":[],"latest":0}')
+
+        poll.fetch_events("https://example.invalid", 5, opener)
+        self.assertEqual(
+            seen["url"], "https://example.invalid/events?after=5")
+        self.assertEqual(seen["ua"], "tenko-webhook-relay/1.0")
+
     def test_corrupt_cursor_stops_safely(self):
         (self.dir / "cursor.json").write_text("{broken")
         data = {"events": [event(1)], "latest": 1}
