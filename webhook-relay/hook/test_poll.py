@@ -96,6 +96,20 @@ class PollTest(unittest.TestCase):
         hits, _ = poll.poll(self.dir, opener_for(data))
         self.assertFalse(hits)
 
+    def test_workflow_conclusions(self):
+        for conclusion, wakes in [
+                ("failure", True), ("timed_out", True),
+                ("action_required", True), ("startup_failure", True),
+                ("success", False), ("cancelled", False),
+                ("neutral", False), ("skipped", False)]:
+            (self.dir / "cursor.json").write_text('{"cursor": 0}')
+            data = {"events": [
+                event(1, event_type="workflow_run", action="completed",
+                      pr_number=None, conclusion=conclusion)],
+                "latest": 1}
+            hits, _ = poll.poll(self.dir, opener_for(data))
+            self.assertEqual(bool(hits), wakes, conclusion)
+
     def test_corrupt_cursor_stops_safely(self):
         (self.dir / "cursor.json").write_text("{broken")
         data = {"events": [event(1)], "latest": 1}
