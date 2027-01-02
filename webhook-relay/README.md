@@ -6,7 +6,7 @@ Actions完了を検知する仕組み。仕様は [`SPEC.md`](SPEC.md)。
 ## 構成
 
 - [`worker/`](worker/)：受信・検証・保存・読み取り口のWorkerと
-  D1スキーマ。テストは `node --test worker/test/`。
+  D1スキーマ。テストは `node --test worker/test/index.test.js`。
 - [`hook/`](hook/)：読み取り口を確認する判定本体（Python）。
   テストは `python3 -m unittest discover -s hook`。
 
