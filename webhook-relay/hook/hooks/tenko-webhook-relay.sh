@@ -22,12 +22,17 @@ if [ -z "$poll_script" ]; then
   if [ -n "$hook_dir" ] && [ -f "$hook_dir/../poll.py" ]; then
     poll_script="$hook_dir/../poll.py"
   else
+    # 配置依存の既定値。通常のclone配置を指す。
     poll_script="$HOME/workspace/github/tenko-hooks/webhook-relay/hook/poll.py"
   fi
 fi
 
-if ! out="$(python3 "$poll_script" 2>/tmp/webhook-relay-hook.err)"; then
-  wake "webhook-relay-error" "$(jq -nc --arg e "$(cat /tmp/webhook-relay-hook.err)" '{error:$e}')"
+err_file="$(mktemp)"
+trap 'rm -f "$err_file"' EXIT
+if ! out="$(python3 "$poll_script" 2>"$err_file")"; then
+  # 判定本体の失敗は取りこぼしにつながるため起こす。
+  # フック自体は正常終了として扱う（exit 0）。
+  wake "webhook-relay-error" "$(jq -nc --arg e "$(cat "$err_file")" '{error:$e}')"
   exit 0
 fi
 if [ -n "$out" ]; then
