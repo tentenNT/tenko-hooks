@@ -12,8 +12,11 @@ Pull Requestのレビュー更新を見張り、新規レビュー・状態変�
 
 - `watch.py`：判定本体。登録簿と未認証REST APIの取得結果を比べて、
   `wake` / `silent` のJSONを標準出力へ出す。
-- `register.py`：登録・解除・一覧。登録時に現在のレビューを基準として記録する。
 - `test_watch.py`：判定テスト（`python3 -m unittest test_watch`）。
+
+登録道具はWebhook中継への移行に伴い
+[`../webhook-relay/hook/register.py`](../webhook-relay/hook/register.py)
+へ移した。登録時の基準レビュー取得は行わない。
 - `hooks/tenko-pr-review-watch.sh`：薄い呼び出し側。判定結果を
   ランタイムの `wake` / `silent` へ翻訳する。
 
@@ -30,13 +33,8 @@ Pull Requestのレビュー更新を見張り、新規レビュー・状態変�
 
 ## 使い方
 
-```bash
-# PRをレビュー待ちにした時点で登録する（期限は既定14日）
-python3 register.py add owner/repo#123 --chat <届け先チャットID> [--days 14]
-
-python3 register.py list
-python3 register.py remove owner/repo#123
-```
+登録は [`../webhook-relay/README.md`](../webhook-relay/README.md)
+の手順で行う。
 
 ## 判定の約束
 

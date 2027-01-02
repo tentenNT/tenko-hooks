@@ -26,7 +26,20 @@ Actions完了を検知する仕組み。仕様は [`SPEC.md`](SPEC.md)。
 状態ディレクトリ（既定 `~/workspace/webhook-relay/`）へ置く。
 
 - `config.json`：`{"worker_url": "https://<worker>", "self_login": "..."}`
-- `watchlist.json`：対象PR1件と届け先（`pr-review-watch` と同じ形式）
+- `watchlist.json`：対象PR1件と届け先。登録は `hook/register.py`
+  で行い、登録時にGitHub APIは呼ばない（基準レビューの取得は
+  旧ポーリング方式の名残のため行わない）。
+
+```bash
+# PRをレビュー待ちにした時点で登録する（期限は既定14日）
+python3 hook/register.py add owner/repo#123 --chat <届け先チャットID> [--days 14]
+
+python3 hook/register.py list
+python3 hook/register.py remove owner/repo#123
+```
+
+登録簿には最新の1件だけを置き、新しいPRを登録すると前の登録は
+外れる。
 
 `cursor.json` は判定本体が管理する。初回は最新連番だけを記録して
 起こさない。

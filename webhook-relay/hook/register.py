@@ -1,28 +1,56 @@
 #!/usr/bin/env python3
-"""レビュー見張りの登録簿を操作する小さな道具（試作）。
+"""Webhook中継の登録簿を操作する小さな道具。
 
 使い方:
   register.py add owner/repo#123 --chat <chat_id> [--days 14]
   register.py remove owner/repo#123
   register.py list
 
-add は現在のレビュー一覧を取得して基準として記録する。
-登録簿には最新の1件だけを置くため、新しいPRを登録すると
-既存の登録はすべて外れる。同じPRの再登録は基準を取り直し、
-期限も延びる。
+登録簿には最新の1件だけを置くため、新しいPRを登録すると既存の
+登録はすべて外れる。同じPRの再登録は期限を延ばす。
+
+イベントの検知はWebhook中継が行うため、登録時にGitHub APIを
+呼ばない。旧ポーリング方式で必要だった基準レビューの取得は
+行わない。
 """
 
 import argparse
 import fcntl
-import re
 import json
+import os
+import re
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from watch import (fetch_reviews, load_registry, load_self_login,
-                   normalize, registry_path, save_registry)
+
+def state_dir():
+    return Path(os.environ.get("WEBHOOK_RELAY_STATE_DIR")
+                or Path.home() / "workspace" / "webhook-relay")
+
+
+def registry_path():
+    return Path(os.environ.get("WEBHOOK_RELAY_REGISTRY")
+                or state_dir() / "watchlist.json")
+
+
+def load_registry(path):
+    if not path.exists():
+        return {"watches": []}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(
+            data.get("watches"), list):
+        raise ValueError("登録簿の形式が不正です")
+    return data
+
+
+def save_registry(path, registry):
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as file:
+        file.write(json.dumps(registry, ensure_ascii=False))
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(tmp, path)
 
 
 def parse_target(text):
@@ -34,7 +62,7 @@ def parse_target(text):
     return repo, int(number)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     add = sub.add_parser("add")
@@ -44,7 +72,7 @@ def main():
     remove = sub.add_parser("remove")
     remove.add_argument("target")
     sub.add_parser("list")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     path = registry_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,8 +86,7 @@ def main():
             for watch in watches:
                 print(f"{watch['repo']}#{watch['pr']} "
                       f"chat={watch.get('target_chat')} "
-                      f"expires={watch['expires_at']} "
-                      f"baseline={len(watch.get('baseline') or {})}件")
+                      f"expires={watch['expires_at']}")
             if not watches:
                 print("登録なし")
             return 0
@@ -75,15 +102,8 @@ def main():
 
         if args.days < 1:
             raise SystemExit("--days は1以上で指定してください")
-        self_login = load_self_login()
-        if not self_login:
-            raise SystemExit(
-                "self_login が未設定のため登録を中止します"
-                "（状態ディレクトリの config.json か"
-                "環境変数 PR_REVIEW_WATCH_SELF_LOGIN で設定してください）")
         replaced = [f"{w['repo']}#{w['pr']}" for w in watches
                     if not (w["repo"] == repo and w["pr"] == pr)]
-        baseline = normalize(fetch_reviews(repo, pr), self_login)
         now = datetime.now(timezone.utc)
         watches = [{
             "repo": repo,
@@ -91,10 +111,9 @@ def main():
             "target_chat": args.chat,
             "registered_at": now.isoformat(),
             "expires_at": (now + timedelta(days=args.days)).isoformat(),
-            "baseline": baseline,
         }]
         save_registry(path, {"watches": watches})
-        print(f"登録しました: {repo}#{pr} 基準レビュー{len(baseline)}件 "
+        print(f"登録しました: {repo}#{pr} "
               f"期限{(now + timedelta(days=args.days)).date()}")
         if replaced:
             print(f"前の登録は外しました: {', '.join(replaced)}")

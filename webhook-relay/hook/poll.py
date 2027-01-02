@@ -3,7 +3,7 @@
 
 仕様は ../SPEC.md。設定と状態は状態ディレクトリに置く。
 - config.json: {"worker_url": "...", "self_login": "..."}
-- watchlist.json: pr-review-watchと同じ形式（対象PR1件と届け先）
+- watchlist.json: 対象PR1件と届け先（登録は register.py）
 - cursor.json: {"cursor": 連番}（このスクリプトが管理する）
 
 対象イベントがあれば1行のJSONを標準出力へ出し、無ければ何も出さない。
