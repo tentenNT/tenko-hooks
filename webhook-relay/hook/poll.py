@@ -71,7 +71,8 @@ def poll(state_dir=STATE_DIR, opener=urllib.request.urlopen):
     else:
         try:
             cursor = json.loads(cursor_path.read_text())["cursor"]
-            if not isinstance(cursor, int) or cursor < 0:
+            if isinstance(cursor, bool) or not isinstance(cursor, int) \
+                    or cursor < 0:
                 raise ValueError("cursor must be a non-negative integer")
         except (ValueError, KeyError, TypeError) as error:
             raise SystemExit(
