@@ -3,7 +3,7 @@
 
 仕様は ../SPEC.md。設定と状態は状態ディレクトリに置く。
 - config.json: {"worker_url": "...", "self_login": "..."}
-- watchlist.json: pr-review-watchと同じ形式（対象PR1件と届け先）
+- watchlist.json: 対象PR1件と届け先（登録は register.py）
 - cursor.json: {"cursor": 連番}（このスクリプトが管理する）
 
 対象イベントがあれば1行のJSONを標準出力へ出し、無ければ何も出さない。
@@ -68,6 +68,13 @@ def write_cursor(cursor_path, cursor):
 
 def poll(state_dir=STATE_DIR, opener=urllib.request.urlopen):
     config = json.loads((state_dir / "config.json").read_text())
+    self_login = config.get("self_login")
+    if not isinstance(self_login, str) or not self_login.strip():
+        # 未設定のまま進むと自己レビューを除外できない。呼び出し側が
+        # 失敗として起こせるよう、明確なエラーで止める。
+        raise SystemExit(
+            "config.jsonのself_loginが未設定です。"
+            "自己レビュー除外に必要なため、設定してください。")
     watches = json.loads(
         (state_dir / "watchlist.json").read_text()).get("watches", [])
     cursor_path = state_dir / "cursor.json"
@@ -101,7 +108,7 @@ def poll(state_dir=STATE_DIR, opener=urllib.request.urlopen):
     hits = []
     for event in events:
         for watch in watches:
-            if is_target(event, watch, config.get("self_login")):
+            if is_target(event, watch, self_login):
                 hits.append({**event, "target_chat": watch["target_chat"]})
     # カーソルはここでは進めない。呼び出し側が通知出力の成功後に
     # commit_cursor で進める。latestは使わない

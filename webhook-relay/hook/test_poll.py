@@ -140,6 +140,17 @@ class PollTest(unittest.TestCase):
         self.assertEqual(
             (self.dir / "cursor.json").read_text(), '{"cursor": true}')
 
+    def test_missing_self_login_stops_with_error(self):
+        for config in ({"worker_url": "https://example.test"},
+                       {"worker_url": "https://example.test",
+                        "self_login": ""},
+                       {"worker_url": "https://example.test",
+                        "self_login": "  "}):
+            (self.dir / "config.json").write_text(json.dumps(config))
+            data = {"events": [event(1)], "latest": 1}
+            with self.assertRaises(SystemExit, msg=config):
+                poll.poll(self.dir, opener_for(data))
+
     def test_fetch_failure_keeps_cursor(self):
         (self.dir / "cursor.json").write_text('{"cursor": 5}')
 

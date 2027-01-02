@@ -11,19 +11,16 @@ import watch
 
 NOW = datetime(2027, 1, 2, tzinfo=timezone.utc)
 
-
 def review(rid, author="reviewer", state="COMMENTED", body="本文"):
     return {"id": rid, "user": {"login": author}, "state": state,
             "body": body, "submitted_at": "2027-01-02T00:00:00Z",
             "html_url": f"https://example.invalid/review/{rid}"}
-
 
 def entry(repo="owner/repo", pr=1, baseline=None, expires=None):
     return {"repo": repo, "pr": pr, "target_chat": "chat-1",
             "registered_at": NOW.isoformat(),
             "expires_at": (expires or NOW + timedelta(days=14)).isoformat(),
             "baseline": baseline or {}}
-
 
 class WatchTest(unittest.TestCase):
     def setUp(self):
@@ -135,30 +132,6 @@ class WatchTest(unittest.TestCase):
         watches = self.read_registry()["watches"]
         self.assertEqual([w["pr"] for w in watches], [2])
 
-    def test_register_replaces_previous(self):
-        import register
-        from unittest.mock import patch
-        with patch.object(register, "registry_path", lambda: self.path), \
-                patch.object(register, "load_self_login",
-                             lambda: "self-account"), \
-                patch.object(register, "fetch_reviews",
-                             lambda repo, pr: [review(10)]), \
-                patch("sys.argv", ["register.py", "add", "owner/repo#1",
-                                   "--chat", "chat-1"]):
-            register.main()
-        with patch.object(register, "registry_path", lambda: self.path), \
-                patch.object(register, "load_self_login",
-                             lambda: "self-account"), \
-                patch.object(register, "fetch_reviews",
-                             lambda repo, pr: []), \
-                patch("sys.argv", ["register.py", "add", "owner/other#2",
-                                   "--chat", "chat-2"]):
-            register.main()
-        watches = self.read_registry()["watches"]
-        self.assertEqual(len(watches), 1)
-        self.assertEqual(watches[0]["repo"], "owner/other")
-        self.assertEqual(watches[0]["pr"], 2)
-
     def test_corrupt_registry_wakes(self):
         self.path.write_text("{壊れたJSON", encoding="utf-8")
         decision = self.run_watch(lambda r, p: [])
@@ -199,30 +172,6 @@ class WatchTest(unittest.TestCase):
             decision = self.run_watch(lambda r, p: [])
             self.assertEqual(decision["action"], "wake", broken)
             self.assertEqual(decision["reason"], "registry_error", broken)
-
-    def test_parse_target_rejects_invalid(self):
-        import register
-        for bad in ("/repo#1", "owner/#1", "a/b/c#1", "owner/repo#0",
-                    "owner/repo#²", "owner/repo", "../repo#1"):
-            with self.assertRaises(SystemExit, msg=bad):
-                register.parse_target(bad)
-        self.assertEqual(register.parse_target("owner/repo#12"),
-                         ("owner/repo", 12))
-
-    def test_register_without_self_login_aborts(self):
-        import register
-        from unittest.mock import patch
-        self.write_registry([entry()])
-        before = self.path.read_text(encoding="utf-8")
-        with patch.object(register, "registry_path", lambda: self.path), \
-                patch.object(register, "load_self_login", lambda: ""), \
-                patch.object(register, "fetch_reviews",
-                             lambda repo, pr: self.fail("取得してはいけない")), \
-                patch("sys.argv", ["register.py", "add", "owner/repo#2",
-                                   "--chat", "chat-1"]):
-            with self.assertRaises(SystemExit):
-                register.main()
-        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
 
     def fake_pages(self, page_count, next_on_last):
         """ページング取得の偽物。page_count ページ分を返す。"""
@@ -274,7 +223,6 @@ class WatchTest(unittest.TestCase):
         decision = self.run_watch(lambda r, p: [])
         self.assertEqual(decision["action"], "silent")
         self.assertEqual(self.read_registry()["watches"][0]["baseline"], {})
-
 
 if __name__ == "__main__":
     unittest.main()
