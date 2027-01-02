@@ -88,6 +88,15 @@ class PollTest(unittest.TestCase):
         hits, _ = poll.poll(self.dir, opener_for(data))
         self.assertEqual(len(hits), 2)
 
+    def test_corrupt_cursor_stops_safely(self):
+        (self.dir / "cursor.json").write_text("{broken")
+        data = {"events": [event(1)], "latest": 1}
+        with self.assertRaises(SystemExit):
+            poll.poll(self.dir, opener_for(data))
+        # 破損ファイルは書き換えられず、再初期化もされない
+        self.assertEqual(
+            (self.dir / "cursor.json").read_text(), "{broken")
+
     def test_fetch_failure_keeps_cursor(self):
         (self.dir / "cursor.json").write_text('{"cursor": 5}')
 

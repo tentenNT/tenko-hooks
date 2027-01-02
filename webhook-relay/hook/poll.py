@@ -11,6 +11,10 @@
 カーソルは標準出力への書き出しが成功した後にだけ進める。出力前に
 異常終了した場合は次回同じイベントを再び拾う（重複通知はあり得るが
 取りこぼしはしない）。
+cursor.jsonが破損している場合は安全側に停止する。自動で再初期化
+すると未処理イベントを取りこぼすため、明示的なエラーで終了し、
+カーソルもイベントも触らない。復旧は所有者がカーソルを確認して
+手作業で行う。
 """
 import fcntl
 import json
@@ -62,7 +66,17 @@ def poll(state_dir=STATE_DIR, opener=urllib.request.urlopen):
         (state_dir / "watchlist.json").read_text()).get("watches", [])
     cursor_path = state_dir / "cursor.json"
     initial = not cursor_path.exists()
-    cursor = 0 if initial else json.loads(cursor_path.read_text())["cursor"]
+    if initial:
+        cursor = 0
+    else:
+        try:
+            cursor = json.loads(cursor_path.read_text())["cursor"]
+            if not isinstance(cursor, int) or cursor < 0:
+                raise ValueError("cursor must be a non-negative integer")
+        except (ValueError, KeyError, TypeError) as error:
+            raise SystemExit(
+                f"cursor.jsonが破損しています: {error}。"
+                "安全側に停止します。カーソルを確認してください。")
 
     try:
         data = fetch_events(config["worker_url"], cursor, opener)
