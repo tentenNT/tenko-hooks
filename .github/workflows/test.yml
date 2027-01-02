@@ -1,0 +1,23 @@
+name: テスト
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 判定テスト
+        run: |
+          python3 -m unittest discover -s pr-review-watch -v
+          python3 -m unittest discover -s forbidden-word-scan -v
+          python3 -m unittest discover -s second-opinion -v
