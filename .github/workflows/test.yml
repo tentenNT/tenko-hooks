@@ -25,4 +25,4 @@ jobs:
           python3 -m unittest discover -s forbidden-word-scan -v
           python3 -m unittest discover -s second-opinion -v
           python3 -m unittest discover -s webhook-relay/hook -v
-          node --test webhook-relay/worker/test/
+          node --test webhook-relay/worker/test/index.test.js
