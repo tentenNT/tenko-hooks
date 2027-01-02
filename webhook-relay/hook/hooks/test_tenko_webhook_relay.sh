@@ -65,4 +65,14 @@ EOF
 out="$(env -u WEBHOOK_RELAY_SCRIPT bash "$tmp/repo/hook/hooks/tenko-webhook-relay.sh")"
 check "相対配置の既定解決" 'wake webhook-event {"events":[{"seq":7}]}' "$out"
 
+# 既定パスのフォールバック：相対配置が解決できない場合は
+# $HOME/workspace/github/tenko-hooks/... のclone配置が使われる
+mkdir -p "$tmp/home/workspace/github/tenko-hooks/webhook-relay/hook" "$tmp/alone"
+cp "$target" "$tmp/alone/"
+cat > "$tmp/home/workspace/github/tenko-hooks/webhook-relay/hook/poll.py" <<'EOF2'
+print('{"events":[{"seq":42}]}')
+EOF2
+out="$(HOME="$tmp/home" env -u WEBHOOK_RELAY_SCRIPT HOME="$tmp/home" bash "$tmp/alone/tenko-webhook-relay.sh")"
+check "clone配置へのフォールバック" 'wake webhook-event {"events":[{"seq":42}]}' "$out"
+
 exit "$fail"
