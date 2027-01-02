@@ -27,6 +27,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
+       !contains(github.event.pull_request.labels.*.name, 'no-second-opinion') &&
        (github.event.action == 'ready_for_review' ||
         github.event.label.name == 'second-opinion'))
     runs-on: ubuntu-latest
