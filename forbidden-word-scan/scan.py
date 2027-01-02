@@ -72,42 +72,56 @@ def is_binary(data):
     return b"\x00" in data[:8192]
 
 
-def scan_path(path, entries):
-    """(hits, skipped) を返す。skipped は読めずに飛ばしたファイル一覧。"""
+def scan_path(path, entries, visited=None):
+    """(hits, skipped, excluded) を返す。
+
+    skipped は読めずに飛ばしたもの（検査不完全）、excluded は仕様どおり
+    対象外にしたもの（バイナリ、循環するディレクトリリンク）。
+    """
     path = Path(path)
+    if visited is None:
+        visited = set()
     if path.is_dir():
-        hits, skipped = [], []
+        try:
+            stat = path.stat()
+        except OSError:
+            return [], [str(path)], []
+        identity = (stat.st_dev, stat.st_ino)
+        if identity in visited:
+            return [], [], [str(path)]
+        visited = visited | {identity}
+        hits, skipped, excluded = [], [], []
         try:
             children = sorted(path.iterdir())
         except OSError:
-            return [], [str(path)]
+            return [], [str(path)], []
         for child in children:
             if child.name in SKIP_DIRS:
                 continue
-            if child.is_dir() and not child.is_symlink():
-                child_hits, child_skipped = scan_path(child, entries)
-            elif child.is_file() or child.is_symlink():
-                # 壊れたシンボリックリンクもここで読取失敗として記録する
-                child_hits, child_skipped = scan_path(child, entries)
+            if child.is_dir() or child.is_file() or child.is_symlink():
+                # 壊れたシンボリックリンクもここで読取失敗として記録する。
+                # ディレクトリへのリンクは訪問済み判定で循環を防ぐ。
+                found = scan_path(child, entries, visited)
             else:
                 continue
-            hits.extend(child_hits)
-            skipped.extend(child_skipped)
-        return hits, skipped
+            hits.extend(found[0])
+            skipped.extend(found[1])
+            excluded.extend(found[2])
+        return hits, skipped, excluded
     # ファイル名自体も対象にする（行番号は0として示す）。
     hits = [(str(path), 0, label) for label, regex in entries
             if regex.search(path.name)]
     try:
         data = path.read_bytes()
     except OSError:
-        return hits, [str(path)]
+        return hits, [str(path)], []
     if is_binary(data):
-        return hits, [str(path)]
+        return hits, [], [str(path)]
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        return hits, [str(path)]
-    return hits + scan_text(text, entries, str(path)), []
+        return hits, [str(path)], []
+    return hits + scan_text(text, entries, str(path)), [], []
 
 
 def main(argv=None):
@@ -131,19 +145,23 @@ def main(argv=None):
         print("対象を指定してください", file=sys.stderr)
         return 2
 
-    hits, skipped = [], []
+    hits, skipped, excluded = [], [], []
     if args.stdin:
         hits.extend(scan_text(sys.stdin.read(), entries, args.source_name))
     for target in args.paths:
         if not Path(target).exists():
             print(f"対象がありません: {target}", file=sys.stderr)
             return 2
-        target_hits, target_skipped = scan_path(target, entries)
-        hits.extend(target_hits)
-        skipped.extend(target_skipped)
+        found = scan_path(target, entries)
+        hits.extend(found[0])
+        skipped.extend(found[1])
+        excluded.extend(found[2])
     if skipped:
         print(f"読めずに飛ばしたファイル {len(skipped)} 件: "
               + ", ".join(skipped), file=sys.stderr)
+    if excluded:
+        print(f"対象外にしたファイル {len(excluded)} 件: "
+              + ", ".join(excluded), file=sys.stderr)
 
     if hits:
         for source, number, label in hits:
