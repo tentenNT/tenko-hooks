@@ -11,6 +11,13 @@
 
 - [`pr-review-watch/`](pr-review-watch/)：Pull Requestのレビュー更新を
   見張り、新規レビュー・状態変化・本文編集のときだけ起こす。
+- [`forbidden-word-scan/`](forbidden-word-scan/)：push・投稿前に私的な
+  名前や固有IDの混入を決定的に検索する（ローカル実行のみ）。
+- [`second-opinion/`](second-opinion/)：GitHub ActionsでPRの差分を
+  Geminiへ送り、第二意見をレビューとして投稿する。
+- [`.github/workflows/`](.github/workflows/)：テストの強制と第二意見の
+  起動条件。テスト結果がPR画面に残り、必須ステータスチェックで
+  マージを止められる。
 
 ## 約束事
 
