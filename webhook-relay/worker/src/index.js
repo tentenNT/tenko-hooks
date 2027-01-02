@@ -1,6 +1,8 @@
 // GitHub Webhook中継Worker。仕様は ../SPEC.md を参照。
 // 受信: 署名検証 -> 対象判定 -> 最小情報だけをD1へ保存 -> 200
-// 読み取り: GET /events?after=<連番> で最大100件とlatestを返す
+// 読み取り: GET /events?after=<連番> で最大100件とlatestを返す。
+// 認証なし公開は仕様どおり（対象はPublicリポジトリのみ、最小情報だけ）。
+// URLを知る第三者が読み取り枠を消費できる点は許容リスクとする。
 
 const TARGET_ACTIONS = {
   pull_request_review: new Set(["submitted", "edited", "dismissed"]),
@@ -86,6 +88,10 @@ export async function handleWebhook(request, env) {
     payload = JSON.parse(bodyText);
   } catch {
     return new Response("invalid json", { status: 400 });
+  }
+  if (typeof payload !== "object" || payload === null
+      || Array.isArray(payload)) {
+    return new Response("invalid payload", { status: 400 });
   }
   const record = extractEvent(
     request.headers.get("x-github-event"), payload,

@@ -1,6 +1,7 @@
 import io
 import json
 import pathlib
+import shutil
 import tempfile
 import unittest
 
@@ -34,6 +35,7 @@ def event(seq, **overrides):
 class PollTest(unittest.TestCase):
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
         (self.dir / "config.json").write_text(json.dumps(
             {"worker_url": "https://example.test", "self_login": "me"}))
         (self.dir / "watchlist.json").write_text(json.dumps({"watches": [

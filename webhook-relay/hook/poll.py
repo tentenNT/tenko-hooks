@@ -9,6 +9,7 @@
 対象イベントがあれば1行のJSONを標準出力へ出し、無ければ何も出さない。
 読み取り失敗時は黙って終了し、カーソルを進めない。
 """
+import fcntl
 import json
 import os
 import pathlib
@@ -32,6 +33,8 @@ def is_target(event, watch, self_login):
     if event["repo"] != watch["repo"]:
         return False
     if event["event_type"] == "workflow_run":
+        # Actions完了は対象リポジトリ全体で拾う（SPEC.md）。
+        # 対象PRに紐付かない実行も含む。
         return True
     if event["pr_number"] != watch["pr"]:
         return False
@@ -39,6 +42,15 @@ def is_target(event, watch, self_login):
             and event.get("actor") == self_login):
         return False
     return True
+
+
+def write_cursor(cursor_path, cursor):
+    tmp = cursor_path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"cursor": cursor}))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, cursor_path)
 
 
 def poll(state_dir=STATE_DIR, opener=urllib.request.urlopen):
@@ -53,11 +65,11 @@ def poll(state_dir=STATE_DIR, opener=urllib.request.urlopen):
         data = fetch_events(config["worker_url"], cursor, opener)
         events = data["events"]
         latest = data["latest"]
-    except Exception:
+    except (OSError, ValueError, KeyError):
         return None  # 黙って次回再試行。カーソルは進めない
 
     if initial:
-        cursor_path.write_text(json.dumps({"cursor": latest}))
+        write_cursor(cursor_path, latest)
         return None
     if not events:
         return None
@@ -68,15 +80,21 @@ def poll(state_dir=STATE_DIR, opener=urllib.request.urlopen):
             if is_target(event, watch, config.get("self_login")):
                 hits.append({**event, "target_chat": watch["target_chat"]})
     # 処理できた最後のイベントまでカーソルを進める。latestは使わない
-    cursor_path.write_text(
-        json.dumps({"cursor": events[-1]["seq"]}))
+    write_cursor(cursor_path, events[-1]["seq"])
     return hits or None
 
 
 def main():
-    hits = poll()
-    if hits:
-        print(json.dumps({"events": hits}, ensure_ascii=False))
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    lock_path = STATE_DIR / "poll.lock"
+    with open(lock_path, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return 0  # 多重起動時は黙って終了
+        hits = poll()
+        if hits:
+            print(json.dumps({"events": hits}, ensure_ascii=False))
     return 0
 
 
