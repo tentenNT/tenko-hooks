@@ -1,5 +1,8 @@
+import io
 import json
 import unittest
+from contextlib import redirect_stderr
+from unittest.mock import MagicMock, patch
 
 import second_opinion as so
 
@@ -37,6 +40,38 @@ class SecondOpinionTest(unittest.TestCase):
             "data: [DONE]",
         ]
         self.assertEqual(so.parse_sse(lines), "判定: 問題なし")
+
+    def test_run_calls_gemini_with_api_key(self):
+        calls = []
+
+        def fake_http(url, token, method="GET", body=None,
+                      accept="application/json"):
+            calls.append((url, method))
+            if url.endswith("/reviews?per_page=100&page=1"):
+                return []
+            if accept == "application/vnd.github.diff":
+                return "+追加行\n"
+            return {}
+
+        with patch.object(so, "http_json", fake_http), \
+                patch.object(so, "ask_gemini", MagicMock(
+                    side_effect=lambda key, prompt: f"意見（鍵={key}）")) as ask, \
+                patch.dict("os.environ", {"HEAD_SHA": "abc123"}):
+            self.assertEqual(so.run("tok", "owner/repo", "2", "key-1"), 0)
+        ask.assert_called_once()
+        self.assertEqual(ask.call_args[0][0], "key-1")
+        self.assertIn(("https://api.github.com/repos/owner/repo/pulls/2/reviews",
+                       "POST"), calls)
+
+    def test_github_failure_names_stage(self):
+        def failing(url, token, **kwargs):
+            raise RuntimeError("HTTP 500")
+
+        with patch.object(so, "http_json", failing), \
+                patch.dict("os.environ", {"HEAD_SHA": "abc123"}):
+            with self.assertRaises(so.StageError) as caught:
+                so.run("tok", "owner/repo", "2", "key-1")
+        self.assertIn("レビュー一覧取得", str(caught.exception))
 
     def test_should_retry_only_503_within_limit(self):
         self.assertTrue(so.should_retry(503, 1))

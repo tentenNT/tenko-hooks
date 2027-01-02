@@ -17,7 +17,8 @@
   boundary: true の場合は単語境界での一致に限る。
 - pattern は正規表現として使う。
 
-終了コード: 0=混入なし、1=混入あり、2=設定・使い方の誤り。
+終了コード: 0=混入なし、1=混入あり、2=設定・使い方の誤り、
+3=読めないファイルがあり検査が不完全（混入なしとは扱わない）。
 """
 
 import argparse
@@ -76,12 +77,17 @@ def scan_path(path, entries):
     path = Path(path)
     if path.is_dir():
         hits, skipped = [], []
-        for child in sorted(path.iterdir()):
+        try:
+            children = sorted(path.iterdir())
+        except OSError:
+            return [], [str(path)]
+        for child in children:
             if child.name in SKIP_DIRS:
                 continue
             if child.is_dir() and not child.is_symlink():
                 child_hits, child_skipped = scan_path(child, entries)
-            elif child.is_file():
+            elif child.is_file() or child.is_symlink():
+                # 壊れたシンボリックリンクもここで読取失敗として記録する
                 child_hits, child_skipped = scan_path(child, entries)
             else:
                 continue
@@ -91,7 +97,10 @@ def scan_path(path, entries):
     # ファイル名自体も対象にする（行番号は0として示す）。
     hits = [(str(path), 0, label) for label, regex in entries
             if regex.search(path.name)]
-    data = path.read_bytes()
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return hits, [str(path)]
     if is_binary(data):
         return hits, [str(path)]
     try:
@@ -141,6 +150,9 @@ def main(argv=None):
             print(f"{source}:{number} [{label}]")
         print(f"混入 {len(hits)} 件")
         return 1
+    if skipped:
+        print("検査不完全（読めないファイルあり）")
+        return 3
     print("混入0件")
     return 0
 

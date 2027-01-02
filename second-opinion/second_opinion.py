@@ -164,22 +164,36 @@ def main():
     pr_number = os.environ["PR_NUMBER"]
 
     try:
-        return run(token, repo, pr_number)
-    except Exception as error:
-        print(f"第二意見の処理に失敗した（{error}）。PRは赤くしない")
+        return run(token, repo, pr_number, api_key)
+    except StageError as error:
+        print(f"第二意見の処理に失敗した: {error}。PRは赤くしない",
+              file=sys.stderr)
         return 0
 
 
-def run(token, repo, pr_number):
+class StageError(RuntimeError):
+    """失敗した段階名を持つ例外。ログで原因箇所を区別するため。"""
+
+
+def github_call(stage, func, *args, **kwargs):
+    try:
+        return func(*args, **kwargs)
+    except Exception as error:
+        raise StageError(f"GitHub API（{stage}）: {error}") from error
+
+
+def run(token, repo, pr_number, api_key):
     base = f"https://api.github.com/repos/{repo}/pulls/{pr_number}"
     head_sha = os.environ.get("HEAD_SHA", "")
     if not head_sha:
-        head_sha = http_json(base, token)["head"]["sha"]
+        head_sha = github_call("PR情報取得", http_json, base, token)["head"]["sha"]
 
     reviews = []
     page = 1
     while True:
-        batch = http_json(f"{base}/reviews?per_page=100&page={page}", token)
+        batch = github_call(
+            "レビュー一覧取得", http_json,
+            f"{base}/reviews?per_page=100&page={page}", token)
         reviews.extend(batch)
         if len(batch) < 100:
             break
@@ -189,7 +203,8 @@ def run(token, repo, pr_number):
         print("同じheadへの第二意見は投稿済みのため省略する")
         return 0
 
-    diff = http_json(base, token, accept="application/vnd.github.diff")
+    diff = github_call("差分取得", http_json, base, token,
+                       accept="application/vnd.github.diff")
     diff, truncated = truncate_diff(diff)
     try:
         opinion = ask_gemini(api_key, build_prompt(diff, truncated))
@@ -197,14 +212,16 @@ def run(token, repo, pr_number):
                 f"{marker(head_sha)}")
     except Exception as error:  # 失敗も1回だけ知らせ、PRは赤くしない
         if state == "error":
-            print(f"第二意見の取得に再び失敗した（{error}）")
+            print(f"Gemini問い合わせに再び失敗した（{error}）",
+                  file=sys.stderr)
             return 0
         body = (f"## Gemini第二意見\n\n取得に失敗した（{error}）。"
                 f"再実行はラベル付けか手動実行で。\n\n"
                 f"{error_marker(head_sha)}")
-    http_json(f"{base}/reviews", token, method="POST",
-              body={"body": body, "event": "COMMENT",
-                    "commit_id": head_sha})
+    github_call("レビュー投稿", http_json, f"{base}/reviews", token,
+                method="POST",
+                body={"body": body, "event": "COMMENT",
+                      "commit_id": head_sha})
     print("第二意見を投稿した")
     return 0
 

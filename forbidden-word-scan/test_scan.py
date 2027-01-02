@@ -84,6 +84,18 @@ class ScanTest(unittest.TestCase):
         code, _, _ = self.run_main(["--words", str(bad), "--stdin"], "x")
         self.assertEqual(code, 2)
 
+    def test_unreadable_file_exits_three(self):
+        target = self.dir / "target"
+        target.mkdir()
+        (target / "ok.md").write_text("問題なし\n", encoding="utf-8")
+        broken = target / "broken.md"
+        broken.symlink_to(target / "missing.md")
+        code, out, err = self.run_main(
+            ["--words", str(self.words), str(target)])
+        self.assertEqual(code, 3)
+        self.assertIn("検査不完全", out)
+        self.assertIn("broken.md", err)
+
     def test_no_target_exits_two(self):
         code, _, _ = self.run_main(["--words", str(self.words)])
         self.assertEqual(code, 2)
