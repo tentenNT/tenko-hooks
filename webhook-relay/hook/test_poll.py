@@ -97,6 +97,14 @@ class PollTest(unittest.TestCase):
         self.assertEqual(
             (self.dir / "cursor.json").read_text(), "{broken")
 
+    def test_bool_cursor_stops_safely(self):
+        (self.dir / "cursor.json").write_text('{"cursor": true}')
+        data = {"events": [event(1)], "latest": 1}
+        with self.assertRaises(SystemExit):
+            poll.poll(self.dir, opener_for(data))
+        self.assertEqual(
+            (self.dir / "cursor.json").read_text(), '{"cursor": true}')
+
     def test_fetch_failure_keeps_cursor(self):
         (self.dir / "cursor.json").write_text('{"cursor": 5}')
 
