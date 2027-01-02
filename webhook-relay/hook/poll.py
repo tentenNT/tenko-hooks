@@ -31,7 +31,9 @@ STATE_DIR = pathlib.Path(
 
 def fetch_events(worker_url, after, opener=urllib.request.urlopen):
     url = f"{worker_url.rstrip('/')}/events?after={after}"
-    with opener(url, timeout=10) as response:
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "tenko-webhook-relay/1.0"})
+    with opener(request, timeout=10) as response:
         if response.status != 200:
             raise OSError(f"HTTP {response.status}")
         return json.loads(response.read().decode("utf-8"))
