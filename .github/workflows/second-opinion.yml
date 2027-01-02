@@ -24,9 +24,11 @@ jobs:
   second-opinion:
     # 通常のPRイベントではフォークPRを除外する。
     # 手動実行では、指定されたPRを対象にする（フォークPRも対象になり得る）。
+    # 軽微な修正のときだけ、no-second-opinion ラベルを付けておく。ラベル付きは除外される。
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
+       !contains(github.event.pull_request.labels.*.name, 'no-second-opinion') &&
        (github.event.action == 'ready_for_review' ||
         github.event.label.name == 'second-opinion'))
     runs-on: ubuntu-latest

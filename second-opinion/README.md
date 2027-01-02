@@ -9,6 +9,9 @@ PRの差分をGeminiへ送り、結果をコメント扱いのレビューとし
 - 手動実行（`workflow_dispatch`、PR番号を指定）
 
 pushのたびには走らせない。同じhead SHAへの二重投稿は本文のマーカーで防ぐ。
+通常のPRイベントではフォークPRを除外。
+workflow_dispatch による手動実行ではフォークPRも対象になり得る。
+軽微な修正のときだけ、no-second-opinion ラベルを付けておく。ラベル付きは除外される。
 
 ## 安全の約束
 
@@ -28,5 +31,3 @@ pushのたびには走らせない。同じhead SHAへの二重投稿は本文�
 導入PR自身では実行されず、マージ後に作成・更新されるPRから有効になる。
 手動実行（`workflow_dispatch`）では `HEAD_SHA` が空になるが、その場合は
 スクリプトがPR情報からhead SHAを取得する。
-通常のPRイベントではフォークPRを除外。
-workflow_dispatch による手動実行ではフォークPRも対象になり得る。
