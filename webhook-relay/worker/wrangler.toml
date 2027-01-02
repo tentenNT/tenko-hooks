@@ -1,0 +1,13 @@
+# 実値（アカウントID、D1のID）は公開コードへ入れない。
+# デプロイ時に所有者が値を埋めるか、環境側の設定で与える。
+name = "tenko-webhook-relay"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tenko-webhook-relay"
+database_id = "REPLACE_WITH_D1_ID"
+
+[triggers]
+crons = ["17 3 * * *"]

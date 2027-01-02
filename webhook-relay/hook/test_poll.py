@@ -1,0 +1,92 @@
+import io
+import json
+import pathlib
+import tempfile
+import unittest
+
+import poll
+
+
+class FakeResponse(io.BytesIO):
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+
+def opener_for(data):
+    def opener(url, timeout):
+        return FakeResponse(json.dumps(data).encode())
+    return opener
+
+
+def event(seq, **overrides):
+    base = {"seq": seq, "event_type": "pull_request_review",
+            "action": "submitted", "repo": "owner/repo", "pr_number": 3,
+            "review_id": 10, "review_state": "approved", "actor": "owner",
+            "merged": None, "conclusion": None}
+    return {**base, **overrides}
+
+
+class PollTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        (self.dir / "config.json").write_text(json.dumps(
+            {"worker_url": "https://example.test", "self_login": "me"}))
+        (self.dir / "watchlist.json").write_text(json.dumps({"watches": [
+            {"repo": "owner/repo", "pr": 3, "target_chat": "chat-1"}]}))
+
+    def cursor(self):
+        return json.loads((self.dir / "cursor.json").read_text())["cursor"]
+
+    def test_initial_sync_does_not_wake(self):
+        data = {"events": [event(1), event(2)], "latest": 2}
+        self.assertIsNone(poll.poll(self.dir, opener_for(data)))
+        self.assertEqual(self.cursor(), 2)
+
+    def test_target_review_wakes_and_advances_cursor(self):
+        (self.dir / "cursor.json").write_text('{"cursor": 2}')
+        data = {"events": [event(3)], "latest": 3}
+        hits = poll.poll(self.dir, opener_for(data))
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["target_chat"], "chat-1")
+        self.assertEqual(self.cursor(), 3)
+
+    def test_cursor_stops_at_last_processed_not_latest(self):
+        (self.dir / "cursor.json").write_text('{"cursor": 100}')
+        data = {"events": [event(101), event(102)], "latest": 350}
+        poll.poll(self.dir, opener_for(data))
+        self.assertEqual(self.cursor(), 102)
+
+    def test_own_review_and_other_pr_are_ignored(self):
+        (self.dir / "cursor.json").write_text('{"cursor": 0}')
+        data = {"events": [event(1, actor="me"), event(2, pr_number=9)],
+                "latest": 2}
+        self.assertIsNone(poll.poll(self.dir, opener_for(data)))
+        self.assertEqual(self.cursor(), 2)
+
+    def test_merge_and_workflow_run_wake(self):
+        (self.dir / "cursor.json").write_text('{"cursor": 0}')
+        data = {"events": [
+            event(1, event_type="pull_request", action="closed",
+                  merged=1, review_id=None),
+            event(2, event_type="workflow_run", action="completed",
+                  pr_number=None, conclusion="success")], "latest": 2}
+        hits = poll.poll(self.dir, opener_for(data))
+        self.assertEqual(len(hits), 2)
+
+    def test_fetch_failure_keeps_cursor(self):
+        (self.dir / "cursor.json").write_text('{"cursor": 5}')
+
+        def broken(url, timeout):
+            raise OSError("down")
+
+        self.assertIsNone(poll.poll(self.dir, broken))
+        self.assertEqual(self.cursor(), 5)
+
+
+if __name__ == "__main__":
+    unittest.main()
