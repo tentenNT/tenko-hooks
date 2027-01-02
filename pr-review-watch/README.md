@@ -1,4 +1,13 @@
-# PRレビュー見張り
+# PRレビュー見張り（廃止）
+
+旧ポーリング方式のレビュー見張り。検知はWebhook中継
+（[`../webhook-relay/`](../webhook-relay/)）へ移行し、この方式は
+廃止した。ここに残るのは旧判定本体の記録であり、運用では使わない。
+登録道具もWebhook中継側へ移し、登録先・環境変数・登録簿形式は
+そちらのものを使う（基準レビューは書かない）。旧 `watch.py` との
+併用はしない。
+
+以下は旧方式の説明である。
 
 Pull Requestのレビュー更新を見張り、新規レビュー・状態変化
 （承認・変更要求・却下）・本文編集があったときだけエージェントを起こす
@@ -13,10 +22,6 @@ Pull Requestのレビュー更新を見張り、新規レビュー・状態変�
 - `watch.py`：判定本体。登録簿と未認証REST APIの取得結果を比べて、
   `wake` / `silent` のJSONを標準出力へ出す。
 - `test_watch.py`：判定テスト（`python3 -m unittest test_watch`）。
-
-登録道具はWebhook中継への移行に伴い
-[`../webhook-relay/hook/register.py`](../webhook-relay/hook/register.py)
-へ移した。登録時の基準レビュー取得は行わない。
 - `hooks/tenko-pr-review-watch.sh`：薄い呼び出し側。判定結果を
   ランタイムの `wake` / `silent` へ翻訳する。
 

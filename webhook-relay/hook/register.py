@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -30,8 +31,10 @@ def state_dir():
 
 
 def registry_path():
-    return Path(os.environ.get("WEBHOOK_RELAY_REGISTRY")
-                or state_dir() / "watchlist.json")
+    # poll.py と同じ解決規則にする。状態ディレクトリの指定は
+    # 環境変数 WEBHOOK_RELAY_STATE_DIR のみで、登録簿の個別パス
+    # 指定は持たない（登録側と判定側で参照先がずれるのを防ぐ）。
+    return state_dir() / "watchlist.json"
 
 
 def load_registry(path):
@@ -45,12 +48,21 @@ def load_registry(path):
 
 
 def save_registry(path, registry):
-    tmp = path.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as file:
-        file.write(json.dumps(registry, ensure_ascii=False))
-        file.flush()
-        os.fsync(file.fileno())
-    os.replace(tmp, path)
+    # 一意な一時ファイルを同じディレクトリに作り、成功時だけ
+    # os.replace で置き換える。失敗時は一時ファイルを消し、
+    # 既存の登録簿はそのまま残す。
+    handle, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(json.dumps(registry, ensure_ascii=False))
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def parse_target(text):

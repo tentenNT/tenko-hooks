@@ -11,19 +11,16 @@ import watch
 
 NOW = datetime(2027, 1, 2, tzinfo=timezone.utc)
 
-
 def review(rid, author="reviewer", state="COMMENTED", body="本文"):
     return {"id": rid, "user": {"login": author}, "state": state,
             "body": body, "submitted_at": "2027-01-02T00:00:00Z",
             "html_url": f"https://example.invalid/review/{rid}"}
-
 
 def entry(repo="owner/repo", pr=1, baseline=None, expires=None):
     return {"repo": repo, "pr": pr, "target_chat": "chat-1",
             "registered_at": NOW.isoformat(),
             "expires_at": (expires or NOW + timedelta(days=14)).isoformat(),
             "baseline": baseline or {}}
-
 
 class WatchTest(unittest.TestCase):
     def setUp(self):
@@ -135,7 +132,6 @@ class WatchTest(unittest.TestCase):
         watches = self.read_registry()["watches"]
         self.assertEqual([w["pr"] for w in watches], [2])
 
-
     def test_corrupt_registry_wakes(self):
         self.path.write_text("{壊れたJSON", encoding="utf-8")
         decision = self.run_watch(lambda r, p: [])
@@ -176,8 +172,6 @@ class WatchTest(unittest.TestCase):
             decision = self.run_watch(lambda r, p: [])
             self.assertEqual(decision["action"], "wake", broken)
             self.assertEqual(decision["reason"], "registry_error", broken)
-
-
 
     def fake_pages(self, page_count, next_on_last):
         """ページング取得の偽物。page_count ページ分を返す。"""
@@ -229,7 +223,6 @@ class WatchTest(unittest.TestCase):
         decision = self.run_watch(lambda r, p: [])
         self.assertEqual(decision["action"], "silent")
         self.assertEqual(self.read_registry()["watches"][0]["baseline"], {})
-
 
 if __name__ == "__main__":
     unittest.main()

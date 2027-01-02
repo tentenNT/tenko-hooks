@@ -13,7 +13,7 @@ class RegisterTest(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.path = Path(self.dir.name) / "watchlist.json"
         env = patch.dict(os.environ,
-                         {"WEBHOOK_RELAY_REGISTRY": str(self.path)})
+                         {"WEBHOOK_RELAY_STATE_DIR": self.dir.name})
         env.start()
         self.addCleanup(env.stop)
         self.addCleanup(self.dir.cleanup)
@@ -51,6 +51,38 @@ class RegisterTest(unittest.TestCase):
                 register.parse_target(bad)
         self.assertEqual(register.parse_target("owner/repo#12"),
                          ("owner/repo", 12))
+
+    def test_list_with_entry_and_remove_missing(self):
+        register.main(["add", "owner/repo#1", "--chat", "chat-1"])
+        self.assertEqual(register.main(["list"]), 0)
+        # 存在しない対象の解除は、既存の登録を変えずに終わる
+        register.main(["remove", "owner/other#9"])
+        watches = self.read_registry()["watches"]
+        self.assertEqual(len(watches), 1)
+        self.assertEqual(watches[0]["pr"], 1)
+
+    def test_corrupt_registry_raises_and_keeps_file(self):
+        self.path.write_text("{壊れたJSON", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            register.main(["add", "owner/repo#1", "--chat", "chat-1"])
+        self.assertEqual(self.path.read_text(encoding="utf-8"),
+                         "{壊れたJSON")
+
+    def test_save_failure_keeps_registry_and_leaves_no_tmp(self):
+        register.main(["add", "owner/repo#1", "--chat", "chat-1"])
+        before = self.path.read_text(encoding="utf-8")
+        with patch.object(register.os, "replace",
+                          side_effect=OSError("置換失敗")):
+            with self.assertRaises(OSError):
+                register.main(["add", "owner/other#2",
+                               "--chat", "chat-2"])
+        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
+        leftovers = [p.name for p in Path(self.dir.name).iterdir()
+                     if p.name.endswith(".tmp")]
+        self.assertEqual(leftovers, [])
+
+    def test_registry_path_uses_state_dir_env(self):
+        self.assertEqual(register.registry_path(), self.path)
 
     def test_add_rejects_non_positive_days(self):
         with self.assertRaises(SystemExit):
