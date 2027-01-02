@@ -22,8 +22,8 @@ concurrency:
 
 jobs:
   second-opinion:
-    # フォークからのPRは除外する（秘密情報が渡らないため）。
-    # 手動実行は対象PRを番号で指定する。
+    # 通常のPRイベントではフォークPRを除外する。
+    # 手動実行では、指定されたPRを対象にする（フォークPRも対象になり得る）。
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
