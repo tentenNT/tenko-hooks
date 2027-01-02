@@ -16,8 +16,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: 判定テスト
         run: |
           python3 -m unittest discover -s pr-review-watch -v
           python3 -m unittest discover -s forbidden-word-scan -v
           python3 -m unittest discover -s second-opinion -v
+          python3 -m unittest discover -s webhook-relay/hook -v
+          node --test webhook-relay/worker/test/index.test.js

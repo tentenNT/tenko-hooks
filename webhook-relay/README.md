@@ -1,0 +1,32 @@
+# Webhook中継
+
+GitHub WebhookをCloudflare Workerで受け、レビュー・マージ・
+Actions完了を検知する仕組み。仕様は [`SPEC.md`](SPEC.md)。
+
+## 構成
+
+- [`worker/`](worker/)：受信・検証・保存・読み取り口のWorkerと
+  D1スキーマ。テストは `node --test worker/test/index.test.js`。
+- [`hook/`](hook/)：読み取り口を確認する判定本体（Python）。
+  テストは `python3 -m unittest discover -s hook`。
+
+## デプロイ（所有者の操作）
+
+1. CloudflareでD1データベースを作り、`worker/schema.sql` を適用する。
+2. `worker/wrangler.toml` の `database_id` を実値へ置き換える
+   （実値は公開コードへ戻さない）。
+3. Workerへシークレット `WEBHOOK_SECRET` を設定してデプロイする。
+4. リポジトリごとにWebhookを追加する（URLは
+   `https://<worker>/webhook`、秘密は同じ値、購読イベントは
+   Pull request reviews / Pull requests / Workflow runs、
+   Content typeは `application/json`）。
+
+## フック側の設定
+
+状態ディレクトリ（既定 `~/workspace/webhook-relay/`）へ置く。
+
+- `config.json`：`{"worker_url": "https://<worker>", "self_login": "..."}`
+- `watchlist.json`：対象PR1件と届け先（`pr-review-watch` と同じ形式）
+
+`cursor.json` は判定本体が管理する。初回は最新連番だけを記録して
+起こさない。
