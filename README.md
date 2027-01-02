@@ -17,6 +17,8 @@
   Geminiへ送り、第二意見をレビューとして投稿する。
 - [`webhook-relay/`](webhook-relay/)：GitHub WebhookをCloudflare
   Workerで受け、レビュー・マージ・Actions完了を検知する仕組みの仕様。
+- [`pr-submit/`](pr-submit/)：ブランチ作成・複数ファイルのpush・
+  PR作成を1コマンドで通す道具の仕様。
 - [`.github/workflows/`](.github/workflows/)：テストの強制と第二意見の
   起動条件。テスト結果がPR画面に残り、必須ステータスチェックで
   マージを止められる。
