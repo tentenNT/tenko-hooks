@@ -8,6 +8,9 @@
 
 対象イベントがあれば1行のJSONを標準出力へ出し、無ければ何も出さない。
 読み取り失敗時は黙って終了し、カーソルを進めない。
+カーソルは標準出力への書き出しが成功した後にだけ進める。出力前に
+異常終了した場合は次回同じイベントを再び拾う（重複通知はあり得るが
+取りこぼしはしない）。
 """
 import fcntl
 import json
@@ -66,22 +69,27 @@ def poll(state_dir=STATE_DIR, opener=urllib.request.urlopen):
         events = data["events"]
         latest = data["latest"]
     except (OSError, ValueError, KeyError):
-        return None  # 黙って次回再試行。カーソルは進めない
+        return None, None  # 黙って次回再試行。カーソルは進めない
 
     if initial:
         write_cursor(cursor_path, latest)
-        return None
+        return None, None
     if not events:
-        return None
+        return None, None
 
     hits = []
     for event in events:
         for watch in watches:
             if is_target(event, watch, config.get("self_login")):
                 hits.append({**event, "target_chat": watch["target_chat"]})
-    # 処理できた最後のイベントまでカーソルを進める。latestは使わない
-    write_cursor(cursor_path, events[-1]["seq"])
-    return hits or None
+    # カーソルはここでは進めない。呼び出し側が通知出力の成功後に
+    # commit_cursor で進める。latestは使わない
+    return (hits or None), events[-1]["seq"]
+
+
+def commit_cursor(state_dir, cursor):
+    if cursor is not None:
+        write_cursor(state_dir / "cursor.json", cursor)
 
 
 def main():
@@ -92,9 +100,11 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             return 0  # 多重起動時は黙って終了
-        hits = poll()
+        hits, new_cursor = poll()
         if hits:
-            print(json.dumps({"events": hits}, ensure_ascii=False))
+            print(json.dumps({"events": hits}, ensure_ascii=False),
+                  flush=True)
+        commit_cursor(STATE_DIR, new_cursor)
     return 0
 
 
